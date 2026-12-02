@@ -1,1 +1,18 @@
 # Table of contents
+
+* [README](README.md)
+* [SUMMARY](summary.md)
+* [docs](docs/README.md)
+  * [overview](docs/overview.md)
+  * [permissions](docs/permissions.md)
+  * [investigators](docs/investigators.md)
+  * [releases and templates](docs/releases-and-templates.md)
+  * [commands](docs/commands.md)
+  * [configuration](docs/configuration.md)
+  * [troubleshooting](docs/troubleshooting.md)
+  * [cases and appeals](docs/cases-and-appeals.md)
+* [approvals](approvals.md)
+* [installation](installation.md)
+* [message studio](message-studio.md)
+* [operations](operations.md)
+* [security and limitations](security-and-limitations.md)

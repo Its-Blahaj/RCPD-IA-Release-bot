@@ -1,0 +1,16 @@
+# SUMMARY
+
+* [RCPD Internal Affairs Bot](./)
+* [Overview](docs/overview.md)
+* [Installation](installation.md)
+* [Roles and permissions](docs/permissions.md)
+* [Configuration files](docs/configuration.md)
+* [Releases and templates](docs/releases-and-templates.md)
+* [Approval workflow](approvals.md)
+* [Cases and appeals](docs/cases-and-appeals.md)
+* [Investigator profiles and assignments](docs/investigators.md)
+* [Commands reference](docs/commands.md)
+* [Message Studio](message-studio.md)
+* [Statistics, audit, backup and restore](operations.md)
+* [Data, security and limitations](security-and-limitations.md)
+* [Troubleshooting](docs/troubleshooting.md)
