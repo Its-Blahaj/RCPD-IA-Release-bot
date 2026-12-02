@@ -87,5 +87,119 @@
     "custom_template": true,
     "approval_required": true,
     "enabled": true
+  },  
+"retirement48h": {
+    "name": "48h Retirement Notice Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*{rank}* {officer} has submitted their **48 hour** notice. We thank them for their service and wish them luck in any future endeavors.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*{rank}* {officer} has submitted their **48 hour** notice. We thank them for their service and wish them luck in any future endeavors.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
+  },  
+"retirement24h": {
+    "name": "24h Retirement Notice Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*{rank}* {officer} has submitted their **24 hour** notice. We thank them for their service and wish them luck in any future endeavors.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*{rank}* {officer} has submitted their **24 hour** notice. We thank them for their service and wish them luck in any future endeavors.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
+  },
+    "CptLtStepdown": {
+    "name": "Cpt-to-Lt Stepdown Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Captain* {officer} has ***voluntarily*** stepped down to a *Lieutenant* position. We thank them for their contributions as a *Captain* and wish them luck in their new position.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Captain* {officer} has ***voluntarily*** stepped down to a *Lieutenant* position. We thank them for their contributions as a *Captain* and wish them luck in their new position.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
+  },
+      "LtStepdown": {
+    "name": "Lt Stepdown Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Lieutenant* {officer} has ***voluntarily*** stepped down from their *Lieutenant* position. We thank them for their contributions as a *Lieutenant* and wish them luck in their new position.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Lieutenant* {officer} has ***voluntarily*** stepped down from their *Lieutenant* position. We thank them for their contributions as a *Lieutenant* and wish them luck in their new position.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
+  },
+        "HSStepdown": {
+    "name": "Honorary Sergeant Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Captain* {officer} has stepped down from their *Captain* position to their new rank of *Honorary Sergeant*. We thank them for their contributions as a *Captain* and wish them luck in their new position.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Captain* {officer} has stepped down from their *Captain* position to their new rank of *Honorary Sergeant*. We thank them for their contributions as a *Captain* and wish them luck in their new position.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
+  },
+          "ROStepdown": {
+    "name": "Reserve Officer Release",
+    "template": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Lieutenant* {officer} has stepped down from their *Lieutenant* position to their new rank of *Reserve Officer*. We thank them for their contributions as a *Lieutenant* and wish them luck in their new position.",
+    "embed": {
+      "title": "RCPD Internal Affairs • Official Release",
+      "description": "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n*Lieutenant* {officer} has stepped down from their *Lieutenant* position to their new rank of *Reserve Officer*. We thank them for their contributions as a *Lieutenant* and wish them luck in their new position.",
+      "color": "#04868a",
+      "footer": "Bot made by notamy.exe",
+      "author": "Department of Internal Affairs",
+      "url": "",
+      "thumbnail": "https://cdn.discordapp.com/attachments/1519373114499272794/1565411641548472400/rcpdIA.png?ex=6ae4ceb3&is=6ae37d33&hm=f7cfbd340c4014d1e8ded8820a3fa807d0b81e826b0e8e6cec4cc7aba5d65e56&",
+      "image": "",
+      "author_icon_url": "",
+      "footer_icon_url": ""
+    },
+    "custom_template": true,
+    "approval_required": true,
+    "enabled": true
   }
 }
