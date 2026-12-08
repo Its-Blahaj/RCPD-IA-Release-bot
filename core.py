@@ -1156,6 +1156,8 @@ class IABot(commands.Bot):
         await self.load_extension("cogs.investigators")
         await self.load_extension("cogs.statistics")
         await self.load_extension("cogs.status_manager")
+        from web_dashboard import start_embed_dashboard
+        self.embed_dashboard = await start_embed_dashboard(self)
         if GUILD_ID and GUILD_ID.isdigit():
             guild = discord.Object(id=int(GUILD_ID))
             self.tree.copy_global_to(guild=guild)
@@ -1164,6 +1166,12 @@ class IABot(commands.Bot):
         else:
             synced = await self.tree.sync()
             log.info("Synced %s global command(s)", len(synced))
+
+    async def close(self) -> None:
+        dashboard = getattr(self, "embed_dashboard", None)
+        if dashboard is not None:
+            await dashboard.close()
+        await super().close()
 
 
 intents = discord.Intents.default()
@@ -1394,6 +1402,19 @@ async def ia_config(interaction: discord.Interaction) -> None:
         return
     panel = ConfigPanelView(interaction.user.id)
     await interaction.response.send_message(embed=panel.summary(), view=panel, ephemeral=True)
+
+
+@bot.tree.command(name="ia-embed-builder", description="Open the RCPD web-based Discord embed builder.")
+@app_commands.guild_only()
+async def ia_embed_builder(interaction: discord.Interaction) -> None:
+    if not can_manage_config(interaction, load_config()):
+        await interaction.response.send_message("Only server administrators or configured config roles can use the Embed Builder.", ephemeral=True)
+        return
+    dashboard_url = os.getenv("WEB_BASE_URL", "").strip().rstrip("/")
+    if not dashboard_url:
+        await interaction.response.send_message("The web Embed Builder is not configured. Set WEB_BASE_URL and the Discord OAuth2 settings in `.env`, then restart the bot.", ephemeral=True)
+        return
+    await interaction.response.send_message(f"**RCPD Embed Builder**\n[Open the web editor]({dashboard_url})", ephemeral=True)
 
 
 @bot.tree.command(name="ia-reload-config", description="Reload IA configuration and validate the Excel matrix.")
