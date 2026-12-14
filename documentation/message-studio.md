@@ -126,3 +126,8 @@ URL-only link buttons open their configured URL. They do not execute bot actions
 ## Troubleshooting
 
 See [Troubleshooting](/broken/pages/b246201456387f3d21cfec9c37021e21b146ad5e#message-studio).
+
+
+## Feature scope
+
+The integrated IA Message Studio currently provides a native editor for message content, multiple traditional embeds, link buttons, Components V2 layouts, live preview, JSON import/export, local draft save/load, and direct channel publishing. It is not a full deployment of every Embed Generator service feature. Features that require its separate Go backend and storage services—such as hosted saved-message history, recurring schedules, forms/webhooks, custom commands, AI assistant workflows, and subscription/entitlement management—are not represented as available in this IA build.
