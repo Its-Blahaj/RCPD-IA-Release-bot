@@ -14,6 +14,7 @@ All commands below are Discord slash commands and are intended to be used inside
 | `/ia-template-delete template_key`           | Disables a custom template while retaining its history                    | Config administrators; Templates module enabled  |
 | `/ia-rank-role-check enabled`                | Toggles linked-rank role validation                                       | Config administrators                            |
 | `/ia-embed-builder`                          | Returns the browser Message Studio link                                   | Server administrators or `config_admin_role_ids` |
+| `/ia-matrix`                                  | Opens a private, paginated browser for every worksheet in the Excel policy workbook | Configured IA personnel |\n| `/ia-evaluation-notice target`                | DMs the selected member an official random-evaluation notice              | Server administrators or `authorized_role_ids` |
 
 ## Approvals
 
