@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
+from functools import lru_cache
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +97,7 @@ def display_officer(user: discord.User | discord.Member | None, manual_name: str
     raise ValueError("Select a Discord user or enter an officer name.")
 
 
-def load_violation_categories() -> list[dict[str, Any]]:
+def _load_violation_categories_cached(_workbook_mtime_ns: int) -> list[dict[str, Any]]:
     """Read every worksheet with ID/Offense/Severity/Punishment columns.
 
     Each offense worksheet is a category. Procedure/rule worksheets without an
@@ -152,6 +154,68 @@ def load_violation_categories() -> list[dict[str, Any]]:
             "No offense worksheets found. Expected columns named ID, Offense, Severity, and Punishment."
         )
     return categories
+
+
+
+def load_violation_categories() -> list[dict[str, Any]]:
+    """Load the workbook once per file version; refresh automatically when it changes."""
+    try:
+        modified_ns = WORKBOOK_PATH.stat().st_mtime_ns
+    except OSError:
+        modified_ns = -1
+    return _load_violation_categories_cached(modified_ns)
+
+
+_load_violation_categories_cached = lru_cache(maxsize=1)(_load_violation_categories_cached)
+
+
+
+def _load_workbook_sheets_cached(_workbook_mtime_ns: int) -> list[dict[str, Any]]:
+    """Read every non-empty worksheet, preserving its original column names."""
+    if not WORKBOOK_PATH.exists():
+        raise FileNotFoundError(f"Missing {WORKBOOK_PATH.name}.")
+    workbook = load_workbook(WORKBOOK_PATH, data_only=True, read_only=True)
+    sheets: list[dict[str, Any]] = []
+    try:
+        for sheet in workbook.worksheets:
+            iterator = sheet.iter_rows(values_only=True)
+            try:
+                header_values = next(iterator)
+            except StopIteration:
+                continue
+            headers = [
+                str(value).strip() if value is not None and str(value).strip() else f"Column {index + 1}"
+                for index, value in enumerate(header_values)
+            ]
+            rows: list[dict[str, Any]] = []
+            for row in iterator:
+                cells = [
+                    str(value).strip() if value is not None else ""
+                    for value in row[:len(headers)]
+                ]
+                cells.extend([""] * (len(headers) - len(cells)))
+                if not any(cells):
+                    continue
+                rows.append({"cells": cells})
+            if rows:
+                sheets.append({"name": sheet.title.strip(), "headers": headers, "rows": rows})
+    finally:
+        workbook.close()
+    if not sheets:
+        raise ValueError("The Excel workbook does not contain any readable worksheets.")
+    return sheets
+
+
+_load_workbook_sheets_cached = lru_cache(maxsize=1)(_load_workbook_sheets_cached)
+
+
+def load_workbook_sheets() -> list[dict[str, Any]]:
+    """Return all Excel worksheets, refreshing the cached result when the file changes."""
+    try:
+        modified_ns = WORKBOOK_PATH.stat().st_mtime_ns
+    except OSError:
+        modified_ns = -1
+    return _load_workbook_sheets_cached(modified_ns)
 
 
 def all_violation_records(categories: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
@@ -363,60 +427,42 @@ class PublishView(discord.ui.View):
 
 class ReleaseModal(discord.ui.Modal):
     def __init__(self, release_type: str, config: dict[str, Any]):
-        super().__init__(title="IA Release — Officer Details", timeout=300)
+        super().__init__(title="IA Release — Details", timeout=300)
         self.release_type = release_type
         self.config = config
         template = load_templates().get(release_type, {})
         if template.get("enabled", True) is False:
             raise ValueError("This release template is disabled.")
-        self.rank = discord.ui.TextInput(label="Officer rank", placeholder="e.g. OFC., SGT., LT.", max_length=40)
-        self.manual_name = discord.ui.TextInput(
-            label="Officer name (manual takes priority)",
-            placeholder="Enter a name or leave blank to select a Discord user",
-            max_length=100, required=False,
-        )
         self.case_reference = discord.ui.TextInput(
             label="Case/reference (optional)", placeholder="Optional internal reference",
             max_length=100, required=False,
         )
-        self.add_item(self.rank)
-        self.add_item(self.manual_name)
         self.add_item(self.case_reference)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        try:
-            rank = safe_text(str(self.rank.value), 40)
-        except ValueError as exc:
-            await interaction.response.send_message(str(exc), ephemeral=True)
-            return
-        manual_name = str(self.manual_name.value).strip() or None
-        view = OfficerSelectionView(
-            release_type=self.release_type,
-            config=self.config,
-            rank=rank,
-            manual_name=manual_name,
-            case_reference=str(self.case_reference.value).strip() or None,
-            author_id=interaction.user.id,
+        view = RankSelectView(
+            self.config, interaction.user.id, release_type=self.release_type,
+            manual_name=None, case_reference=str(self.case_reference.value).strip() or None,
         )
-        if manual_name:
-            message = "Your manual officer name will be used. Click **Continue with manual name**."
-        else:
-            message = "Select the officer from the menu below."
-        await interaction.response.send_message(message, view=view, ephemeral=True)
+        await interaction.response.send_message(
+            "Choose a configured rank, or enter one manually.", view=view, ephemeral=True,
+        )
 
 
 class OfficerSelectionView(discord.ui.View):
     def __init__(self, release_type: str, config: dict[str, Any], rank: str,
-                 manual_name: str | None, case_reference: str | None, author_id: int):
+                 manual_name: str | None, case_reference: str | None, author_id: int,
+                 custom_template_key: str | None = None):
         super().__init__(timeout=300)
         self.release_type = release_type
         self.config = config
         self.rank = rank
-        self.manual_name = manual_name
         self.case_reference = case_reference
         self.author_id = author_id
+        self.custom_template_key = custom_template_key
+        # All release types must resolve to a real guild member so the final
+        # Discord announcement can ping the selected account reliably.
         self.add_item(OfficerSelect())
-        self.add_item(ManualOfficerButton())
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.author_id:
@@ -432,10 +478,14 @@ class OfficerSelectionView(discord.ui.View):
             if required_role_id and not any(str(role.id) == required_role_id for role in user.roles):
                 await interaction.response.send_message("The selected officer does not have the Discord role linked to this rank.", ephemeral=True)
                 return
-        try:
-            officer = display_officer(user, self.manual_name)
-        except ValueError as exc:
-            await interaction.response.send_message(str(exc), ephemeral=True)
+        if user is None:
+            await interaction.response.send_message("Select a Discord member from the dropdown.", ephemeral=True)
+            return
+        officer = display_officer(user, None)
+        if self.custom_template_key:
+            await interaction.response.send_modal(
+                CustomTemplateReleaseModal(self.custom_template_key, self.rank, officer, self.config)
+            )
             return
         if self.release_type not in {"disciplinary", "blacklist"}:
             await publish_preview(
@@ -463,20 +513,6 @@ class OfficerSelect(discord.ui.UserSelect):
     async def callback(self, interaction: discord.Interaction) -> None:
         view: OfficerSelectionView = self.view  # type: ignore[assignment]
         await view.continue_with(interaction, self.values[0] if self.values else None)
-
-
-class ManualOfficerButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(label="Continue with manual name", style=discord.ButtonStyle.primary, row=1)
-
-    async def callback(self, interaction: discord.Interaction) -> None:
-        view: OfficerSelectionView = self.view  # type: ignore[assignment]
-        if not view.manual_name:
-            await interaction.response.send_message(
-                "No manual name was entered. Start again and enter a name, or select a Discord user.", ephemeral=True
-            )
-            return
-        await view.continue_with(interaction, None)
 
 
 class CategorySelect(discord.ui.Select):
@@ -1196,6 +1232,7 @@ HELP_PAGES: dict[str, dict[str, Any]] = {
             ("/ia-template-duplicate", "Copy an existing template under a new key/name so it can be customized independently."),
             ("/ia-approvals", "Show pending release approvals."),
             ("/ia-approval-decide", "Approve or reject a pending release by its release ID. A rejection reason can be supplied."),
+            ("/ia-evaluation-notice", "Send a selected RCPD member an official DM about a routine random evaluation. The notice identifies you as the issuing representative."),
         ],
         "config": "`config/templates.json` defines release names, message text, embed title/description/color/footer/author/images, whether a template is enabled, and whether approval is required. Placeholders such as `{rank}`, `{officer}`, `{reasons}`, and `{punishments}` are replaced during release creation.\n`config/punishments.json` defines available punishment names and whether they require a duration.\n`config/config.json`: `release_channel_id` selects where published releases go; `authorized_role_ids` controls who may create releases; `approval_role_ids` and `approval_channel_id` control the approval workflow; `max_release_length` limits rendered release text; `allow_custom_reasons_and_punishments` enables custom entries."
     },
@@ -1231,6 +1268,7 @@ HELP_PAGES: dict[str, dict[str, Any]] = {
         "description": "Manage investigator profiles, assignment claims, time zones, and special information.",
         "commands": [
             ("/ia-profile", "View an investigator profile, including IA join date, timezone, and any special information."),
+            ("/ia-matrix", "Browse every non-empty worksheet in the official Excel policy workbook privately in Discord."),
             ("/ia-profile-edit", "Set your own profile timezone using an IANA timezone such as `Europe/Berlin`."),
             ("/ia-special-info", "Set or clear special information displayed on an investigator profile. Moderator permissions apply."),
             ("/ia-investigators", "List current IA investigators."),
@@ -1474,6 +1512,9 @@ def db_connect() -> sqlite3.Connection:
 
 def db_init() -> None:
     with db_connect() as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA temp_store=MEMORY")
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -1565,6 +1606,11 @@ def db_init() -> None:
         CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
         CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
         CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+        CREATE INDEX IF NOT EXISTS idx_releases_officer ON releases(officer);
+        CREATE INDEX IF NOT EXISTS idx_cases_officer ON cases(officer);
+        CREATE INDEX IF NOT EXISTS idx_appeals_officer ON appeals(officer);
+        CREATE INDEX IF NOT EXISTS idx_approvals_release ON approvals(release_id);
+        CREATE INDEX IF NOT EXISTS idx_case_notes_case ON case_notes(case_id);
         """)
         # Seed version history from the templates already installed with the bot.
         try:
@@ -1880,12 +1926,12 @@ class RankSelect(discord.ui.Select):
             return
         view.rank_name = str(row["name"])
         view.rank_role_id = str(row["discord_role_id"] or "")
-        if view.custom_template_key:
-            await interaction.response.send_modal(CustomTemplateReleaseModal(view.custom_template_key, view.rank_name, view.config))
-        else:
-            next_view = OfficerSelectionView(view.release_type or "disciplinary", view.config, view.rank_name,
-                view.manual_name, view.case_reference, view.author_id)
-            await interaction.response.edit_message(content="Select the officer, or continue with the manual name if you entered one.", view=next_view)
+        next_view = OfficerSelectionView(
+            view.release_type or "disciplinary", view.config, view.rank_name,
+            None, view.case_reference, view.author_id,
+            custom_template_key=view.custom_template_key,
+        )
+        await interaction.response.edit_message(content="Select the officer from the Discord member dropdown.", view=next_view)
 
 
 class ManualRankModal(discord.ui.Modal, title="Enter custom rank"):
@@ -1901,12 +1947,16 @@ class ManualRankModal(discord.ui.Modal, title="Enter custom rank"):
             await interaction.response.send_message("Rank cannot be empty.", ephemeral=True)
             return
         if self.parent_view.custom_template_key:
-            next_view = ContinueCustomTemplateView(self.parent_view.custom_template_key, rank, self.parent_view.config, interaction.user.id)
-            await interaction.response.send_message("Rank saved. Continue to the custom release details.", view=next_view, ephemeral=True)
+            next_view = OfficerSelectionView(
+                "custom", self.parent_view.config, rank, None, None, interaction.user.id,
+                custom_template_key=self.parent_view.custom_template_key,
+            )
+            await interaction.response.send_message("Rank saved. Select the officer from the Discord member dropdown.", view=next_view, ephemeral=True)
         else:
             next_view = OfficerSelectionView(self.parent_view.release_type or "disciplinary", self.parent_view.config, rank,
-                self.parent_view.manual_name, self.parent_view.case_reference, self.parent_view.author_id)
-            await interaction.response.send_message("Select the officer, or continue with the manual name.", view=next_view, ephemeral=True)
+                None, self.parent_view.case_reference, self.parent_view.author_id,
+                custom_template_key=self.parent_view.custom_template_key)
+            await interaction.response.send_message("Select the officer from the Discord member dropdown.", view=next_view, ephemeral=True)
 
 
 class RankSelectView(discord.ui.View):
@@ -1947,19 +1997,16 @@ class ManualRankButton(discord.ui.Button):
 _original_release_modal_init = ReleaseModal.__init__
 
 def _release_modal_init_rank_select(self: ReleaseModal, release_type: str, config: dict[str, Any]):
-    discord.ui.Modal.__init__(self, title="IA Release — Officer Details", timeout=300)
+    discord.ui.Modal.__init__(self, title="IA Release — Details", timeout=300)
     self.release_type = release_type
     self.config = config
-    self.manual_name = discord.ui.TextInput(label="Officer name (manual takes priority)", placeholder="Enter a name or leave blank to select a Discord user", max_length=100, required=False)
     self.case_reference = discord.ui.TextInput(label="Case/reference (optional)", placeholder="Optional internal reference", max_length=100, required=False)
-    self.add_item(self.manual_name)
     self.add_item(self.case_reference)
 
 async def _release_modal_submit_rank_select(self: ReleaseModal, interaction: discord.Interaction) -> None:
-    manual_name = str(self.manual_name.value).strip() or None
     case_reference = str(self.case_reference.value).strip() or None
     view = RankSelectView(self.config, interaction.user.id, release_type=self.release_type,
-                          manual_name=manual_name, case_reference=case_reference)
+                          manual_name=None, case_reference=case_reference)
     text_out = "Choose a configured rank, or enter one manually."
     if not view.rows:
         text_out = "No ranks are configured yet. Enter a rank manually now, or add ranks in `/ia-config`."
@@ -2012,24 +2059,20 @@ class CustomTemplateSelectView(discord.ui.View):
 
 
 class CustomTemplateReleaseModal(discord.ui.Modal):
-    def __init__(self, template_key: str, rank: str, config: dict[str, Any]):
+    def __init__(self, template_key: str, rank: str, officer: str, config: dict[str, Any]):
         super().__init__(title="Custom template release", timeout=300)
         self.template_key = template_key
         self.rank = rank
+        self.officer = officer  # Discord mention (<@id>) from the required member selector
         self.config = config
-        self.officer = discord.ui.TextInput(label="Officer name", max_length=100, required=True)
         self.case_reference = discord.ui.TextInput(label="Case/reference (optional)", max_length=100, required=False)
         self.reasons = discord.ui.TextInput(label="Reasons / violations (optional)", style=discord.TextStyle.paragraph, max_length=1000, required=False)
         self.punishments = discord.ui.TextInput(label="Punishments / outcome (optional)", style=discord.TextStyle.paragraph, max_length=1000, required=False)
-        for item in (self.officer, self.case_reference, self.reasons, self.punishments):
+        for item in (self.case_reference, self.reasons, self.punishments):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        officer = discord.utils.escape_mentions(str(self.officer.value).strip())
-        if not officer:
-            await interaction.response.send_message("Officer name is required.", ephemeral=True)
-            return
-        values = {"officer": officer, "rank": self.rank, "case_reference": str(self.case_reference.value).strip(),
+        values = {"officer": self.officer, "rank": self.rank, "case_reference": str(self.case_reference.value).strip(),
                   "reasons": str(self.reasons.value).strip() or "Not specified", "punishments": str(self.punishments.value).strip() or "Not specified"}
         await publish_preview(interaction, self.config, self.template_key, values, interaction.user.id)
 
@@ -2042,12 +2085,16 @@ class ContinueCustomTemplateView(discord.ui.View):
         self.config = config
         self.author_id = author_id
 
-    @discord.ui.button(label="Continue to release details", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Select officer", style=discord.ButtonStyle.primary)
     async def continue_details(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.user.id != self.author_id or not authorized(interaction, self.config):
             await interaction.response.send_message("You cannot continue this release.", ephemeral=True)
             return
-        await interaction.response.send_modal(CustomTemplateReleaseModal(self.template_key, self.rank, self.config))
+        view = OfficerSelectionView(
+            "custom", self.config, self.rank, None, None, self.author_id,
+            custom_template_key=self.template_key,
+        )
+        await interaction.response.edit_message(content="Select the officer from the Discord member dropdown.", view=view)
 
 
 class CustomTemplatesButton(discord.ui.Button):
@@ -2636,6 +2683,181 @@ async def ia_rank_role_check(interaction: discord.Interaction, enabled: bool) ->
     save_json("config.json", config)
     audit(interaction.user.id, "rank.role_validation_changed", "config", "validate_rank_role", {"enabled": enabled})
     await interaction.response.send_message(f"Rank-role validation is now {'enabled' if enabled else 'disabled'}.", ephemeral=True)
+
+
+
+class ViolationMatrixView(discord.ui.View):
+    """Ephemeral, paginated browser for the official Excel violation matrix."""
+
+    def __init__(self, owner_id: int, sheets: list[dict[str, Any]]):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.sheets = sheets
+        self.category_index = 0
+        self.page = 0
+        options = [
+            discord.SelectOption(label=str(sheet["name"])[:100], value=str(index))
+            for index, sheet in enumerate(sheets[:25])
+        ]
+        self.category_select = discord.ui.Select(
+            placeholder="Choose a violation category…",
+            min_values=1, max_values=1, options=options,
+        )
+        self.category_select.callback = self.select_category
+        self.add_item(self.category_select)
+        self.previous_button = discord.ui.Button(label="Previous", style=discord.ButtonStyle.secondary)
+        self.next_button = discord.ui.Button(label="Next", style=discord.ButtonStyle.secondary)
+        self.previous_button.callback = self.previous_page
+        self.next_button.callback = self.next_page
+        self.add_item(self.previous_button)
+        self.add_item(self.next_button)
+        self._sync_buttons()
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "This matrix browser belongs to the user who opened it.", ephemeral=True
+            )
+            return False
+        return True
+
+    def _sync_buttons(self) -> None:
+        total = len(self.sheets[self.category_index]["rows"])
+        self.previous_button.disabled = self.page <= 0
+        self.next_button.disabled = (self.page + 1) * 4 >= total
+
+    def build_embed(self) -> discord.Embed:
+        sheet = self.sheets[self.category_index]
+        rows = sheet["rows"]
+        start = self.page * 4
+        page_rows = rows[start:start + 4]
+        embed = discord.Embed(
+            title="RCPD | Official Policy Workbook",
+            description=f"**Worksheet:** {sheet['name']}\n"
+                        f"**Entries:** {len(rows)} · **Page:** {self.page + 1}/"
+                        f"{max(1, (len(rows) + 3) // 4)}",
+            colour=discord.Colour.from_str("#8F1D2C"),
+        )
+        headers = sheet["headers"]
+        for row in page_rows:
+            cells = row["cells"]
+            values = {headers[i].casefold(): cells[i] for i in range(min(len(headers), len(cells)))}
+            id_value = values.get("id", "")
+            title_value = next((values.get(key, "") for key in ("offense", "classification", "rule", "action") if values.get(key)), "")
+            field_lines = [
+                f"**{headers[i]}:** {cells[i]}"
+                for i in range(min(len(headers), len(cells)))
+                if cells[i] and headers[i].casefold() not in {"id", "offense", "classification", "rule"}
+            ]
+            embed.add_field(
+                name=f"{id_value + ' · ' if id_value else ''}{title_value or 'Policy entry'}"[:256],
+                value="\n".join(field_lines)[:1024] or "No additional details.",
+                inline=False,
+            )
+        embed.set_footer(text="Reference only · The approved policy and case context remain authoritative.")
+        return embed
+
+    async def select_category(self, interaction: discord.Interaction) -> None:
+        self.category_index = int(self.category_select.values[0])
+        self.page = 0
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def previous_page(self, interaction: discord.Interaction) -> None:
+        self.page = max(0, self.page - 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def next_page(self, interaction: discord.Interaction) -> None:
+        max_page = max(0, (len(self.sheets[self.category_index]["rows"]) - 1) // 4)
+        self.page = min(max_page, self.page + 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+
+@bot.tree.command(name="ia-matrix", description="Browse the official RCPD violation matrix inside Discord.")
+@app_commands.guild_only()
+async def ia_matrix(interaction: discord.Interaction) -> None:
+    from cogs.investigators import is_ia_member
+    if not isinstance(interaction.user, discord.Member) or not is_ia_member(interaction.user):
+        await interaction.response.send_message(
+            "This command is restricted to configured RCPD Internal Affairs personnel.", ephemeral=True
+        )
+        return
+    try:
+        sheets = load_workbook_sheets()
+    except (OSError, ValueError) as exc:
+        await interaction.response.send_message(f"Could not load the policy workbook: {exc}", ephemeral=True)
+        return
+    view = ViolationMatrixView(interaction.user.id, sheets)
+    await interaction.response.send_message(embed=view.build_embed(), view=view, ephemeral=True)
+
+
+_EVALUATION_NOTICE_COOLDOWN: dict[int, float] = {}
+
+
+@bot.tree.command(name="ia-evaluation-notice", description="Send an official random-evaluation notice to an RCPD member.")
+@app_commands.guild_only()
+@app_commands.describe(target="The RCPD member selected for a routine evaluation")
+async def ia_evaluation_notice(interaction: discord.Interaction, target: discord.Member) -> None:
+    if not authorized(interaction, load_config()):
+        await interaction.response.send_message(
+            "You do not have permission to issue Internal Affairs evaluation notices.", ephemeral=True
+        )
+        return
+    if target.bot:
+        await interaction.response.send_message("Evaluation notices cannot be sent to bot accounts.", ephemeral=True)
+        return
+    if target.id == interaction.user.id:
+        await interaction.response.send_message("You cannot issue an evaluation notice to yourself.", ephemeral=True)
+        return
+    now_monotonic = time.monotonic()
+    last_sent = _EVALUATION_NOTICE_COOLDOWN.get(interaction.user.id, 0.0)
+    if now_monotonic - last_sent < 30:
+        remaining = max(1, int(30 - (now_monotonic - last_sent)))
+        await interaction.response.send_message(
+            f"Please wait {remaining} seconds before issuing another evaluation notice.", ephemeral=True
+        )
+        return
+
+    embed = discord.Embed(
+        title="RCPD | Random Evaluation Notice",
+        description=(
+            "You have been **randomly selected for a routine Internal Affairs evaluation**.\n\n"
+            "Please contact the issuing department representative as soon as reasonably possible "
+            "to arrange the evaluation and receive further information.\n\n"
+            "Failure to respond may result in follow-up action in accordance with applicable "
+            "department procedures."
+        ),
+        colour=discord.Colour.from_str("#8F1D2C"),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Please contact", value=f"{interaction.user.mention}\n`{interaction.user}`", inline=False)
+    embed.add_field(name="Selected member", value=f"{target.mention}\n`{target}`", inline=True)
+    embed.set_footer(text="River City Police Department · Internal Affairs")
+    try:
+        await target.send(embed=embed)
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            f"I could not DM {target.mention}. Their privacy settings may prevent direct messages.",
+            ephemeral=True,
+        )
+        audit(interaction.user.id, "evaluation_notice.dm_failed", "member", target.id)
+        return
+    except discord.HTTPException:
+        await interaction.response.send_message(
+            "Discord could not deliver the evaluation notice. Please try again later.", ephemeral=True
+        )
+        return
+
+    _EVALUATION_NOTICE_COOLDOWN[interaction.user.id] = time.monotonic()
+    audit(interaction.user.id, "evaluation_notice.sent", "member", target.id, {
+        "issuer_id": str(interaction.user.id), "target_id": str(target.id)
+    })
+    await interaction.response.send_message(
+        f"Evaluation notice successfully sent to {target.mention}.", ephemeral=True,
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
 
 
 @bot.tree.command(name="ia-officer-history", description="View IA case, release, and appeal history for an officer.")
